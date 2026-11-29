@@ -7,13 +7,13 @@ DeepSeek Harness（Web 版，免 token 访问）的**一键安装 + 运维菜单
 ## 一键运行（打开菜单）
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/USER/dsh-menu/main/dsh.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh)
 ```
 
 一键**直接安装**、不弹菜单：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/USER/dsh-menu/main/dsh.sh) install
+bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh) install
 ```
 
 > ⚠️ 请用 `bash <(curl …)` 这种写法，**不要**用 `curl … | bash`。
@@ -25,7 +25,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/USER/dsh-menu/main/dsh.sh) i
 ==========================================================
  DeepSeek Harness 管理菜单                        v1.0.0
 ----------------------------------------------------------
- 用户：zx    端口：3080（对外）/ 3081（内部）
+ 用户：user    端口：3080（对外）/ 3081（内部）
  服务：dsh-web active | gateway active | 探活 HTTP 200
  访问：http://192.168.1.10:3080/
 ----------------------------------------------------------
@@ -70,7 +70,7 @@ cd dsh-menu
 git init -b main
 git add dsh.sh README.md .gitignore
 git commit -m "dsh.sh v1.0.0: 安装 + 运维菜单"
-git remote add origin git@github.com:USER/dsh-menu.git
+git remote add origin git@github.com:WHVUc5kE/dsh-menu.git
 git push -u origin main
 ```
 
@@ -86,7 +86,7 @@ git add dsh.sh && git commit -m "feat: xxx" && git push
 
 客户端更新：进菜单选 `7`，或
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/USER/dsh-menu/main/dsh.sh) 
+bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh) 
 ```
 再选 7。脚本会比较版本与内容，一致就提示"已是最新"。
 

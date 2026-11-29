@@ -6,16 +6,16 @@
 #    bash dsh.sh            打开管理菜单（默认）
 #    bash dsh.sh install    直接安装 / 重装（供一键安装命令使用）
 #
-#  一键安装（把 USER/REPO 换成你自己的 GitHub 仓库）：
-#    bash <(curl -fsSL https://raw.githubusercontent.com/USER/REPO/main/dsh.sh)
+#  一键安装：
+#    bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh)
 #  直接安装不弹菜单：
-#    bash <(curl -fsSL https://raw.githubusercontent.com/USER/REPO/main/dsh.sh) install
+#    bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh) install
 # ===============================================================
 
 SCRIPT_VER="1.0.0"
 
 # --- 改成你自己的仓库（三处需一致：这里 + README 的一键命令） ----
-GITHUB_USER="USER"
+GITHUB_USER="WHVUc5kE"
 GITHUB_REPO="dsh-menu"
 GITHUB_BRANCH="main"
 RAW_URL="https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/${GITHUB_BRANCH}/dsh.sh"
