@@ -15,7 +15,7 @@
 #  脚本自己落到本地副本，是为了以后不再依赖网络：更新走菜单第 7 项。
 # ===============================================================
 
-SCRIPT_VER="1.1.2"
+SCRIPT_VER="1.2.0"
 
 # --- 改成你自己的仓库（三处需一致：这里 + README 的一键命令） ----
 GITHUB_USER="WHVUc5kE"
@@ -56,6 +56,22 @@ detect_ip() {
 }
 
 CONF="$HOME_DIR/.dsh/install.conf"
+
+# dsh 官方默认端口，固定不变，只监听 127.0.0.1
+DSH_PORT=3080
+
+listening() { ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1$"; }
+
+# 挑一个没被占用的入口端口（避开 3080 和 3081）
+pick_free_port() {
+  local p
+  for p in 8080 8088 8888 9000 10080 18080 28080; do
+    [ "$p" = "$DSH_PORT" ] && continue
+    listening "$p" || { echo "$p"; return 0; }
+  done
+  echo 8080
+}
+
 PORT=""; HOSTADDR=""; NPM_REG=""
 [ -f "$CONF" ] && . "$CONF" 2>/dev/null || true
 
@@ -66,8 +82,8 @@ fi
 if [ -z "${HOSTADDR:-}" ] && [ -f /etc/systemd/system/dsh-web.service ]; then
   HOSTADDR=$(sed -n 's#.*--public-url http[s]*://\([^:/]*\).*#\1#p' /etc/systemd/system/dsh-web.service 2>/dev/null | head -1)
 fi
-PORT=${PORT:-3080}
-UP_PORT=$((PORT + 1))
+UP_PORT=$DSH_PORT
+PORT=${PORT:-$(pick_free_port)}
 HOSTADDR=${HOSTADDR:-$(detect_ip)}
 NPM_REG=${NPM_REG:-https://registry.npmjs.org}
 
@@ -157,7 +173,7 @@ header() {
   printf "\n${B}==========================================================${N}\n"
   printf "${B} DeepSeek Harness 管理菜单${N}                        v%s\n" "$SCRIPT_VER"
   printf -- "----------------------------------------------------------\n"
-  printf " 用户：%s    端口：%s（对外）/ %s（内部）\n" "$RUN_USER" "$PORT" "$UP_PORT"
+  printf " 用户：%s    入口端口：%s    dsh 本体：127.0.0.1:%s\n" "$RUN_USER" "$PORT" "$DSH_PORT"
   if have_services; then
     printf " 服务：dsh-web %s | gateway %s | 探活 %s\n" "$(color_state "$web")" "$(color_state "$gw")" "$(color_code "$code")"
     printf " 访问：${B}http://%s:%s/${N}\n" "$HOSTADDR" "$PORT"
@@ -316,8 +332,13 @@ do_install() {
 
   local DEF_IP; DEF_IP=$(detect_ip)
   echo
-  printf " 对外访问端口 [%s]: " "$PORT"; local p=""; read -r p || true; PORT=${p:-$PORT}
-  printf " 对外访问地址（本机 IP 或域名） [%s]: " "$HOSTADDR"; local h=""; read -r h || true; HOSTADDR=${h:-$HOSTADDR}
+  echo "  说明：dsh 本体固定使用官方默认端口 $DSH_PORT，只监听 127.0.0.1；"
+  echo "        下面填的是你自己打开网页用的「入口端口」，由网关对外提供。"
+  local sug; sug=$PORT
+  [ "$sug" = "$DSH_PORT" ] && sug=$(pick_free_port)
+  listening "$sug" && sug=$(pick_free_port)
+  printf " 入口端口 [%s]: " "$sug"; local p=""; read -r p || true; PORT=${p:-$sug}
+  printf " 访问地址（本机 IP 或域名） [%s]: " "$HOSTADDR"; local h=""; read -r h || true; HOSTADDR=${h:-$HOSTADDR}
   echo
   echo " npm 源："
   echo "   1) 官方 registry.npmjs.org"
@@ -328,15 +349,15 @@ do_install() {
 
   [[ "$PORT" =~ ^[0-9]+$ ]] || die "端口不合法：$PORT"
   PORT=$((10#$PORT))
+  { [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ]; } || die "端口超出范围（1-65535）"
+  [ "$PORT" = "$DSH_PORT" ] && die "入口端口不能是 $DSH_PORT（那是 dsh 本体自用），换一个"
   [ -n "$HOSTADDR" ] || die "访问地址不能为空"
-  UP_PORT=$((PORT + 1))
-  [ "$UP_PORT" -le 65535 ] || die "端口太小，内部端口会越界（请用 ≥ 2 的端口）"
 
   echo
   echo "即将执行："
   echo "  Node        ~/.local/node（24.x，已满足要求则跳过）"
-  echo "  dsh         全局装到 ~/.local，内部监听 127.0.0.1:$UP_PORT"
-  echo "  网关        0.0.0.0:$PORT → 127.0.0.1:$UP_PORT（自动登录，免 token）"
+  echo "  dsh         全局装到 ~/.local，监听 127.0.0.1:$DSH_PORT（官方默认端口，不改）"
+  echo "  网关        0.0.0.0:$PORT → 127.0.0.1:$DSH_PORT（自动登录，免 token）"
   echo "  访问地址    http://$HOSTADDR:$PORT/"
   echo "  npm 源      $NPM_REG"
   echo "  预计耗时    5~15 分钟（取决于网络）"
@@ -351,12 +372,14 @@ do_install() {
     sleep 1
   fi
 
-  local p2
-  for p2 in "$PORT" "$UP_PORT"; do
-    if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$p2$"; then
-      die "端口 $p2 已被占用，换一个端口后重跑（查看占用：sudo ss -ltnp | grep :$p2）"
-    fi
-  done
+  if listening "$PORT"; then
+    die "入口端口 $PORT 已被占用（查看：sudo ss -ltnp | grep :$PORT），换个端口重跑"
+  fi
+  if listening "$DSH_PORT"; then
+    printf "  dsh 本体要用的 $DSH_PORT 被其他程序占着，占用者：\n"
+    ss -ltnp 2>/dev/null | grep -E "[:.]$DSH_PORT " | sed 's/^/    /' || true
+    die "请先停掉占用 $DSH_PORT 的程序（dsh 官方默认端口不能改）"
+  fi
 
   # --- 1. Node ---------------------------------------------------
   log "[1/5] 检查 Node"
