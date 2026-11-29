@@ -3,16 +3,19 @@
 #  dsh.sh —— DeepSeek Harness（Web 版，免 token）安装与运维菜单
 # ---------------------------------------------------------------
 #  用法：
-#    bash dsh.sh            打开管理菜单（默认）
-#    bash dsh.sh install    直接安装 / 重装（供一键安装命令使用）
+#    dsh-menu               打开管理菜单（装好的本地副本，离线可用）
+#    dsh-menu install       直接安装 / 重装
+#    bash dsh.sh            直接运行当前文件（等价）
 #
-#  一键安装：
+#  一键运行（首次会把自己装到 ~/.local/bin/dsh-menu，之后用离线副本）：
 #    bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh)
 #  直接安装不弹菜单：
 #    bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh) install
+#
+#  脚本自己落到本地副本，是为了以后不再依赖网络：更新走菜单第 7 项。
 # ===============================================================
 
-SCRIPT_VER="1.0.0"
+SCRIPT_VER="1.1.0"
 
 # --- 改成你自己的仓库（三处需一致：这里 + README 的一键命令） ----
 GITHUB_USER="WHVUc5kE"
@@ -83,6 +86,69 @@ http_code() {
 }
 
 sudo_ready() { sudo -n true 2>/dev/null && return 0; echo; sudo -v || die "无法获取 sudo 权限"; }
+
+# ================= 进度动画（避免看起来"假死"）==================
+frames() { local f=('|' '/' '-' '\'); printf "%s" "${f[$(( $1 % 4 ))]}"; }
+
+probe_ok() { [ "$(http_code)" = "200" ]; }
+tok_ok()   { grep -q 'token=' "$HOME_DIR/.dsh/web.log" 2>/dev/null; }
+
+# wait_check 描述 最多秒 判断函数  —— 原地刷新的等待进度
+wait_check() {
+  local msg=$1 max=$2 check=$3 t=0
+  while [ "$t" -lt "$max" ]; do
+    if "$check" >/dev/null 2>&1; then
+      printf "\r\033[K  ${G}✓${N} %s（用时 %ds）\n" "$msg" "$t"
+      return 0
+    fi
+    printf "\r\033[K  %s %s  %d/%ds" "$(frames $((t / 2)))" "$msg" "$t" "$max"
+    sleep 2; t=$((t + 2))
+  done
+  printf "\r\033[K"
+  return 1
+}
+
+# run_spin 描述 命令...  —— 后台执行，前台滚动显示已耗时
+run_spin() {
+  local msg=$1; shift
+  local logf; logf=$(mktemp)
+  "$@" >"$logf" 2>&1 &
+  local pid=$! t=0 rc=0
+  while kill -0 "$pid" 2>/dev/null; do
+    printf "\r\033[K  %s %s  已运行 %ds" "$(frames $((t / 2)))" "$msg" "$t"
+    sleep 2; t=$((t + 2))
+  done
+  wait "$pid"; rc=$?
+  printf "\r\033[K"
+  if [ "$rc" -ne 0 ]; then
+    err "$msg 失败（退出码 $rc），最近输出："
+    tail -n 20 "$logf" | sed 's/^/    /'
+    rm -f "$logf"; return "$rc"
+  fi
+  ok "$msg 完成（${t}s）"
+  rm -f "$logf"
+}
+
+# 把自己装成 ~/.local/bin/dsh-menu，之后离线可用
+# 返回 0=新装/更新了  1=已是最新  2=失败
+ensure_local_copy() {
+  local target="$HOME_DIR/.local/bin/dsh-menu" self="$0" tmp=""
+  [ -f "$target" ] && [ "$self" = "$target" ] && return 1
+  mkdir -p "$HOME_DIR/.local/bin" || return 2
+  tmp=$(mktemp) || return 2
+  if [ -f "$self" ] && [ -r "$self" ]; then
+    cp "$self" "$tmp" 2>/dev/null || { rm -f "$tmp"; return 2; }
+  else
+    # 通过 <(curl ...) 或管道运行：重新下载一份权威内容
+    curl -fsSL -m 60 "$RAW_URL" -o "$tmp" 2>/dev/null || { rm -f "$tmp"; return 2; }
+  fi
+  bash -n "$tmp" 2>/dev/null || { rm -f "$tmp"; return 2; }
+  if [ -f "$target" ] && cmp -s "$tmp" "$target"; then rm -f "$tmp"; return 1; fi
+  mv "$tmp" "$target" && chmod 755 "$target" || { rm -f "$tmp"; return 2; }
+  grep -q '\.local/bin' "$HOME_DIR/.bashrc" 2>/dev/null || \
+    echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME_DIR/.bashrc"
+  return 0
+}
 
 # ================= 菜单头 =======================================
 header() {
@@ -169,13 +235,11 @@ do_restart() {
   sudo systemctl restart dsh-gateway.service || die "gateway 重启失败"
   ok "已重启"
 
-  log "等待就绪（最多 60 秒）"
-  local code=""
-  for _ in $(seq 1 30); do
-    code=$(http_code); [ "$code" = "200" ] && break; sleep 2
-  done
-  if [ "$code" = "200" ]; then ok "自检通过：http://$HOSTADDR:$PORT/"; else
-    err "自检失败（HTTP $code）"; sudo journalctl -u dsh-web -n 20 --no-pager 2>/dev/null || true
+  if wait_check "等待服务就绪" 60 probe_ok; then
+    ok "自检通过：http://$HOSTADDR:$PORT/"
+  else
+    err "自检失败（HTTP $(http_code)）"
+    sudo journalctl -u dsh-web -n 20 --no-pager 2>/dev/null || true
   fi
 }
 
@@ -336,7 +400,8 @@ do_install() {
   DSH_VER=$("$HOME_DIR/.local/node/bin/npm" view "@deepseek-ai/dsh" version --registry="$NPM_REG" 2>/dev/null | tail -1)
   [[ "$DSH_VER" =~ ^[0-9]+\.[0-9]+\.[0-9] ]] || die "无法读取 dsh 版本（检查网络或换一个 npm 源）"
   echo "  目标版本：$DSH_VER"
-  "$HOME_DIR/.local/node/bin/npm" i -g "@deepseek-ai/dsh@$DSH_VER" \
+  run_spin "安装 @deepseek-ai/dsh@$DSH_VER（最慢的一步）" \
+    "$HOME_DIR/.local/node/bin/npm" i -g "@deepseek-ai/dsh@$DSH_VER" \
     --registry="$NPM_REG" --no-audit --no-fund || die "dsh 安装失败"
   [ -x "$HOME_DIR/.local/bin/dsh" ] || die "dsh 安装后未找到可执行文件"
   local V; V=$("$HOME_DIR/.local/bin/dsh" --version 2>/dev/null || true)
@@ -493,24 +558,14 @@ EOF
   fi
 
   # --- 5. 自检 ---------------------------------------------------
-  log "[5/5] 自检（最多静默等待约 2.5 分钟，属正常）"
-  local TOKEN=""
-  for _ in $(seq 1 60); do
-    if grep -q 'token=' "$HOME_DIR/.dsh/web.log" 2>/dev/null; then TOKEN=1; break; fi
-    sleep 2
-  done
-  if [ -z "$TOKEN" ]; then
+  log "[5/5] 自检（下面两段都有进度显示，最多约 2.5 分钟）"
+  if ! wait_check "等待 dsh 生成启动 token" 120 tok_ok; then
     sudo systemctl status dsh-web --no-pager 2>/dev/null | tail -15 || true
     die "dsh 未在 120 秒内就绪，日志：~/.dsh/web.log"
   fi
-
-  local CODE=""
-  for _ in $(seq 1 15); do
-    CODE=$(http_code)
-    [ "$CODE" = "200" ] && break
-    sleep 2
-  done
-  [ "$CODE" = "200" ] || die "网关自检失败（HTTP $CODE），查看 ~/.dsh/web.log 与 journalctl -u dsh-gateway -n 50"
+  if ! wait_check "等待网关返回 HTTP 200" 30 probe_ok; then
+    die "网关自检失败（HTTP $(http_code)），查看 ~/.dsh/web.log 与 journalctl -u dsh-gateway -n 50"
+  fi
   ok "本机自检通过（HTTP 200，免 token）"
 
   # --- 记录配置，菜单后续复用 --------------------------------------
@@ -544,6 +599,14 @@ run_action() {
     *) return 1 ;;
   esac
 }
+
+# --- 首次运行自动落地本地副本（之后离线可用） -------------------
+ensure_local_copy; BOOT_RC=$?
+if [ "$BOOT_RC" = "0" ]; then
+  printf "  ${G}✓${N} 已装好离线副本：~/.local/bin/dsh-menu（以后直接运行 dsh-menu，更新走菜单 7）\n"
+elif [ "$BOOT_RC" = "2" ]; then
+  warn "本地副本没装上（网络或写入权限问题），本次照常可用"
+fi
 
 # 支持非交互调用：bash dsh.sh install
 if [ "${1:-}" = "install" ]; then do_install; exit 0; fi

@@ -19,11 +19,34 @@ bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.s
 > ⚠️ 请用 `bash <(curl …)` 这种写法，**不要**用 `curl … | bash`。
 > 管道会把 stdin 占掉，脚本里的交互提问（端口、访问地址、确认）会读不到输入，直接跳过。`<()` 方式 stdin 仍是你的终端，交互正常。
 
+## 装好之后：用本地副本，不联网
+
+第一次用上面的一键命令跑过之后，脚本会**自动把自己复制到 `~/.local/bin/dsh-menu`**（并确保 `~/.local/bin` 在 PATH 里），之后就不用再碰那条 curl 命令了：
+
+```bash
+dsh-menu        # 打开菜单
+```
+
+这份本地副本是完整脚本，断网也能用；要更新就进菜单选 `7`，从本仓库拉最新版覆盖自己（拉取后先 `bash -n` 校验，语法不过就不覆盖）。
+
+为什么不直接做 alias：alias 指向的是一行 `curl + bash`，**每敲一次就联网一次**，网络差时菜单要等，离线完全不可用。落地成本地文件后就变成"一次下载、长期离线、主动更新"。
+
+| 用法 | 命令 | 联网 | 版本 |
+| --- | --- | --- | --- |
+| 本地副本（推荐） | `dsh-menu` | 不联网，只有选 7 时联网 | 手动更新（菜单 7） |
+| 在线执行 | `bash <(curl -fsSL …)` | 每次都要 | 永远最新 |
+
+想名字更短，加个别名指向**本地文件**（注意指向本地，不是 curl）：
+
+```bash
+echo 'alias dshm="~/.local/bin/dsh-menu"' >> ~/.bashrc && source ~/.bashrc
+```
+
 ## 菜单长什么样
 
 ```
 ==========================================================
- DeepSeek Harness 管理菜单                        v1.0.0
+ DeepSeek Harness 管理菜单                        v1.1.0
 ----------------------------------------------------------
  用户：user    端口：3080（对外）/ 3081（内部）
  服务：dsh-web active | gateway active | 探活 HTTP 200
@@ -44,16 +67,17 @@ bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.s
 - 第 1 步重装会自动停旧服务、释放端口、保留原端口/地址默认值。
 - 第 7 步从本仓库拉最新脚本，先做 `bash -n` 语法校验再落地，改坏了不会覆盖。
 - 安装完成后写 `~/.dsh/install.conf`（端口 / 地址 / npm 源），菜单后续直接读它；老安装也能从 systemd 单元反推配置。
+- 所有耗时等待（装 dsh、等 token、探活）都有**原地刷新的滚动进度**，显示已运行秒数，不会出现"屏幕不动了"的假死感。
 
 ## 安装做了什么
 
 | 步骤 | 内容 |
 | --- | --- |
 | 1 | Node 24.22.3 → `~/.local/node`（已满足则跳过） |
-| 2 | `npm i -g @deepseek-ai/dsh` → `~/.local`，只监听 `127.0.0.1:端口+1` |
+| 2 | `npm i -g @deepseek-ai/dsh` → `~/.local`，只监听 `127.0.0.1:端口+1`（带滚动进度） |
 | 3 | 写 `~/.local/bin/dsh-gateway.mjs`：对外端口代理 + 自动兑换 token |
 | 4 | 两个 systemd 服务：`dsh-web`、`dsh-gateway`，enabled + `Restart=always` |
-| 5 | 自检：等 token → 探 HTTP 200 → 打印访问地址 |
+| 5 | 自检：等 token → 探 HTTP 200 → 打印访问地址（两段都有进度显示） |
 
 ## 使用前提与安全说明
 
@@ -64,37 +88,23 @@ bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.s
 
 ## 维护：改脚本 → 推送 → 客户端更新
 
-```bash
-# 首次：在 GitHub 建一个空仓库 dsh-menu，然后
-cd dsh-menu
-git init -b main
-git add dsh.sh README.md .gitignore
-git commit -m "dsh.sh v1.0.0: 安装 + 运维菜单"
-git remote add origin git@github.com:WHVUc5kE/dsh-menu.git
-git push -u origin main
-```
-
-以后改完脚本：
+仓库 `WHVUc5kE/dsh-menu` 已建好，本地目录也配好了 `origin`。以后改完：
 
 ```bash
-# 1. 先把 GITHUB_USER 改成你的用户名，并把 SCRIPT_VER 加一
+# 1. 改 dsh.sh，记得把 SCRIPT_VER 加一
 # 2. 本地校验
 bash -n dsh.sh
 # 3. 提交推送
-git add dsh.sh && git commit -m "feat: xxx" && git push
+git add -A && git commit -m "feat: xxx" && git push
 ```
 
-客户端更新：进菜单选 `7`，或
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh) 
-```
-再选 7。脚本会比较版本与内容，一致就提示"已是最新"。
+客户端更新：进菜单选 `7`（会用 `bash -n` 校验后覆盖本地副本，内容一致则提示"已是最新"）。
 
 ## 常见问题
 
 | 现象 | 原因 / 处理 |
 | --- | --- |
-| 第 5 步自检"不动了" | 正常。等 token 最多 120 秒且无输出，约 2.5 分钟内必出结果 |
+| 第 5 步自检像"卡住" | 现在有滚动进度条和已运行秒数。进度条在走就是正常（等 token 最长 120 秒），超过后会自动报错退出，不会真的挂死 |
 | `servfail` / 203/EXEC | systemd 找不到 node：脚本已写绝对路径，若手改过请改回绝对路径 |
 | 端口已被占用 | 换端口重跑；`sudo ss -ltnp \| grep :3080` 看占用者 |
 | 页面 503“未运行” | `journalctl -u dsh-web -n 30` 看 dsh 本体；`~/.dsh/web.log` 看启动 token |
