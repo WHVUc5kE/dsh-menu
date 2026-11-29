@@ -15,7 +15,7 @@
 #  脚本自己落到本地副本，是为了以后不再依赖网络：更新走菜单第 7 项。
 # ===============================================================
 
-SCRIPT_VER="1.1.1"
+SCRIPT_VER="1.1.2"
 
 # --- 改成你自己的仓库（三处需一致：这里 + README 的一键命令） ----
 GITHUB_USER="WHVUc5kE"
@@ -607,6 +607,12 @@ if [ "$BOOT_RC" = "0" ]; then
 elif [ "$BOOT_RC" = "2" ]; then
   warn "本地副本没装上（网络或写入权限问题），本次照常可用"
 fi
+
+# PATH 里没有 ~/.local/bin 时，提前说明怎么让命令生效
+case ":$PATH:" in
+  *":$HOME_DIR/.local/bin:"*) ;;
+  *) printf "  ${Y}!${N} 当前 shell 的 PATH 还没有 ~/.local/bin，请执行：source ~/.bashrc（或重开终端）\n" ;;
+esac
 
 # 支持非交互调用：bash dsh.sh install
 if [ "${1:-}" = "install" ]; then do_install; exit 0; fi
