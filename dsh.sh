@@ -15,7 +15,7 @@
 #  脚本自己落到本地副本，是为了以后不再依赖网络：更新走菜单第 7 项。
 # ===============================================================
 
-SCRIPT_VER="1.1.0"
+SCRIPT_VER="1.1.1"
 
 # --- 改成你自己的仓库（三处需一致：这里 + README 的一键命令） ----
 GITHUB_USER="WHVUc5kE"
@@ -165,13 +165,13 @@ header() {
     printf " 状态：${Y}尚未安装${N}（选 1 开始安装）\n"
   fi
   printf -- "----------------------------------------------------------\n"
-  printf "  1) 安装 / 重装 dsh            （含 Node、dsh、网关、systemd、自检）\n"
-  printf "  2) 实时看 dsh 日志            tail -f ~/.dsh/web.log\n"
-  printf "  3) 实时看网关日志             journalctl -u dsh-gateway -f\n"
-  printf "  4) 健康检查 / 服务状态        systemctl status + HTTP 探活\n"
-  printf "  5) 重启服务                   dsh-web + dsh-gateway\n"
-  printf "  6) 升级 dsh 到最新版          npm i -g @deepseek-ai/dsh@latest\n"
-  printf "  7) 更新本脚本（从 GitHub）    %s\n" "${GITHUB_USER}/${GITHUB_REPO}@${GITHUB_BRANCH}"
+  printf "  1) 安装 / 重装 dsh（含 Node、dsh、网关、systemd、自检）\n"
+  printf "  2) 实时查看 dsh 日志\n"
+  printf "  3) 实时查看网关日志\n"
+  printf "  4) 健康检查 / 服务状态\n"
+  printf "  5) 重启服务\n"
+  printf "  6) 升级 dsh 到最新版\n"
+  printf "  7) 更新本脚本（从 GitHub）\n"
   printf "  0) 退出\n"
   printf "${B}==========================================================${N}\n"
 }
