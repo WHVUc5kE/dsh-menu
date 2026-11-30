@@ -60,15 +60,39 @@ DeepSeek Harness（Web 版，**免 token 访问**）的一键安装 + 运维菜�
 
 ---
 
-## 一键运行（打开菜单）
+## 运行方式
+
+### 先下载、通读脚本，再执行（推荐）
+
+先把脚本拉到本地，自己看一眼内容，确认没问题再跑：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh)
+# 方式一：克隆整个仓库
+git clone https://github.com/WHVUc5kE/dsh-menu.git
+cd dsh-menu
+
+# 方式二：只下载脚本文件
+curl -fsSL -O https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh
+
+# 通读确认后运行（菜单内选安装项）
+bash dsh.sh
 ```
 
-一键**直接安装**、不弹菜单：
+直接安装、不弹菜单：
 
 ```bash
+bash dsh.sh install
+```
+
+### 进阶：远程一行执行
+
+信任脚本内容后，也可以不落地文件、直接远程执行（每次联网拉最新版）：
+
+```bash
+# 打开菜单
+bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh)
+
+# 直接安装、不弹菜单
 bash <(curl -fsSL https://raw.githubusercontent.com/WHVUc5kE/dsh-menu/main/dsh.sh) install
 ```
 
